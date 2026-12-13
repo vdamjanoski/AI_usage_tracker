@@ -8,40 +8,38 @@
 -- ---------------------------------------------------------------------
 
 create table if not exists public.departments (
-  id   bigint generated always as identity primary key,
+  id   uuid primary key default gen_random_uuid(),
   name text not null unique
 );
 
 create table if not exists public.profiles (
-  id         uuid primary key references auth.users (id) on delete cascade,
-  full_name  text not null default '',
+  id            uuid primary key references auth.users (id) on delete cascade,
+  full_name     text not null default '',
+  department_id uuid references public.departments (id),
   -- 'manager' is only ever set by hand in the Supabase dashboard.
-  role       text not null default 'employee' check (role in ('employee', 'manager')),
-  created_at timestamptz not null default now()
+  role          text not null default 'employee' check (role in ('employee', 'manager')),
+  created_at    timestamptz not null default now()
 );
 
 create table if not exists public.use_cases (
-  id                   bigint generated always as identity primary key,
+  id                   uuid primary key default gen_random_uuid(),
   user_id              uuid not null default auth.uid() references public.profiles (id) on delete cascade,
   title                text not null check (length(trim(title)) > 0),
   problem              text not null check (length(trim(problem)) > 0),
   ai_tool              text not null check (ai_tool in ('ChatGPT', 'Claude', 'Copilot', 'Gemini', 'Other')),
-  department_id        bigint not null references public.departments (id),
-  hours_saved_per_week numeric(6, 1) not null default 0 check (hours_saved_per_week >= 0),
+  department_id        uuid not null references public.departments (id),
+  hours_saved_per_week numeric not null default 0 check (hours_saved_per_week >= 0),
   status               text not null default 'Idea' check (status in ('Idea', 'Testing', 'In use', 'Rejected')),
   manager_comment      text check (manager_comment is null or length(manager_comment) <= 500),
+  -- Stretch goal: set by the categorize-use-case Edge Function. Null until it has run.
+  category             text check (category is null or category in
+                         ('Writing', 'Analysis', 'Customer support', 'Coding', 'Research', 'Automation', 'Other')),
   created_at           timestamptz not null default now(),
   updated_at           timestamptz not null default now()
 );
 
 create index if not exists use_cases_user_id_idx on public.use_cases (user_id);
 create index if not exists use_cases_created_at_idx on public.use_cases (created_at desc);
-
--- Stretch goal: category set automatically by the categorize-use-case
--- Edge Function (supabase/functions/). Null until the function has run.
-alter table public.use_cases add column if not exists category text
-  check (category is null or category in
-    ('Writing', 'Analysis', 'Customer support', 'Coding', 'Research', 'Automation', 'Other'));
 
 -- ---------------------------------------------------------------------
 -- Helper: is the current user a manager?
@@ -72,11 +70,25 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  picked_department uuid;
 begin
-  insert into public.profiles (id, full_name, role)
+  -- The department chosen at sign-up. Ignored if it is not a valid department.
+  begin
+    picked_department := (new.raw_user_meta_data ->> 'department_id')::uuid;
+  exception when others then
+    picked_department := null;
+  end;
+  if picked_department is not null
+     and not exists (select 1 from public.departments where id = picked_department) then
+    picked_department := null;
+  end if;
+
+  insert into public.profiles (id, full_name, department_id, role)
   values (
     new.id,
     coalesce(nullif(trim(new.raw_user_meta_data ->> 'full_name'), ''), split_part(new.email, '@', 1)),
+    picked_department,
     'employee'
   );
   return new;
@@ -166,8 +178,9 @@ create trigger use_cases_guard
 -- visitors (anon) get no access at all. profiles is read-only on purpose.
 -- ---------------------------------------------------------------------
 
-grant usage on schema public to authenticated;
-grant select on public.departments to authenticated;
+grant usage on schema public to anon, authenticated;
+-- Department names are needed on the sign-up page, before anyone is logged in.
+grant select on public.departments to anon, authenticated;
 grant select on public.profiles to authenticated;
 grant select, insert, update, delete on public.use_cases to authenticated;
 grant execute on function public.is_manager() to authenticated;
@@ -180,10 +193,10 @@ alter table public.departments enable row level security;
 alter table public.profiles    enable row level security;
 alter table public.use_cases   enable row level security;
 
--- Departments: any logged-in user can read them (for the dropdown).
+-- Departments: anyone can read the names (sign-up form and dropdowns).
 drop policy if exists "departments: read" on public.departments;
 create policy "departments: read" on public.departments
-  for select to authenticated using (true);
+  for select to anon, authenticated using (true);
 
 -- Profiles: you see your own; managers see everyone (author names).
 -- There are NO insert/update/delete policies, so nobody can change a role

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import { useAuth } from '../AuthContext'
@@ -8,11 +8,24 @@ export default function Signup() {
   const navigate = useNavigate()
 
   const [fullName, setFullName] = useState('')
+  const [departmentId, setDepartmentId] = useState('')
+  const [departments, setDepartments] = useState([])
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
   const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    supabase
+      .from('departments')
+      .select('id, name')
+      .order('name')
+      .then(({ data, error }) => {
+        if (error) setError(`Could not load departments: ${error.message}`)
+        else setDepartments(data)
+      })
+  }, [])
 
   if (!loading && user) return <Navigate to="/my-use-cases" replace />
 
@@ -21,12 +34,12 @@ export default function Signup() {
     setError('')
     setInfo('')
     setBusy(true)
-    // Only the name is sent as metadata. The role is always set to
+    // Name and department are sent as metadata. The role is always set to
     // 'employee' by the database trigger, whatever the client sends.
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
-      options: { data: { full_name: fullName.trim() } },
+      options: { data: { full_name: fullName.trim(), department_id: departmentId } },
     })
     setBusy(false)
     if (error) return setError(error.message)
@@ -44,6 +57,13 @@ export default function Signup() {
         <label>
           Full name
           <input value={fullName} onChange={(e) => setFullName(e.target.value)} required autoComplete="name" />
+        </label>
+        <label>
+          Department
+          <select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)} required>
+            <option value="" disabled>Choose your department</option>
+            {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select>
         </label>
         <label>
           Email

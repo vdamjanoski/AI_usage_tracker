@@ -142,6 +142,7 @@ change a status or make themselves a manager.
 ├── supabase/
 │   ├── schema.sql                # Tables, triggers, RLS policies, departments
 │   ├── seed.sql                  # 12 sample use cases across 5 departments
+│   ├── migrate-ids-to-uuid.sql   # One-time upgrade for databases made with the old bigint ids
 │   └── functions/categorize-use-case/  # Edge Function: picks a category with Claude
 └── src/
     ├── main.jsx, App.jsx         # Entry point and routes
@@ -167,6 +168,7 @@ change a status or make themselves a manager.
 1. Create a new project at [supabase.com/dashboard](https://supabase.com/dashboard).
 2. Open **SQL Editor → New query**, paste the contents of [`supabase/schema.sql`](supabase/schema.sql) and click **Run**.
    This creates the tables, security rules and departments.
+   *(Database created before ids became uuids? Run [`supabase/migrate-ids-to-uuid.sql`](supabase/migrate-ids-to-uuid.sql) first, then `schema.sql`.)*
 3. *(Optional, for quick local testing)* Under **Authentication → Sign In / Providers → Email**, turn off
    **Confirm email** so new accounts can log in right away.
 

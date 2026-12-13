@@ -11,7 +11,7 @@ const EMPTY = { title: '', problem: '', ai_tool: AI_TOOLS[0], department_id: '',
 export default function UseCaseForm() {
   const { id } = useParams()
   const isEdit = Boolean(id)
-  const { user } = useAuth()
+  const { user, profile } = useAuth()
   const navigate = useNavigate()
 
   const [form, setForm] = useState(EMPTY)
@@ -52,12 +52,14 @@ export default function UseCaseForm() {
           })
         }
       } else if (deps.length > 0) {
-        setForm((f) => ({ ...f, department_id: String(deps[0].id) }))
+        // Start with the user's own department when they have one.
+        const own = deps.find((d) => d.id === profile?.department_id)
+        setForm((f) => ({ ...f, department_id: (own ?? deps[0]).id }))
       }
       setLoading(false)
     }
     load()
-  }, [id, isEdit, user.id])
+  }, [id, isEdit, user.id, profile?.department_id])
 
   function update(field, value) {
     setForm((f) => ({ ...f, [field]: value }))
@@ -87,7 +89,7 @@ export default function UseCaseForm() {
       title: form.title.trim(),
       problem: form.problem.trim(),
       ai_tool: form.ai_tool,
-      department_id: Number(form.department_id),
+      department_id: form.department_id,
       hours_saved_per_week: Number(form.hours_saved_per_week),
     }
 
