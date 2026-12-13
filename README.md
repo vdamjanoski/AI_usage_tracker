@@ -3,6 +3,8 @@
 A web app where employees log the ways they use AI at work and a manager reviews those entries.
 The app shows how many hours per week AI saves the company, broken down **by tool** and **by department**.
 
+**Live app:** [aiusagetracker1.netlify.app](https://aiusagetracker1.netlify.app)
+
 ## Why this project exists
 
 This is the module project. It practices what the module covered:
@@ -177,7 +179,7 @@ The user gets the **Review** and **Dashboard** pages after reloading the app.
 3. Under **Site configuration → Environment variables**, add `VITE_SUPABASE_URL`,
    `VITE_SUPABASE_ANON_KEY` and `VITE_GITHUB_URL`, then trigger a new deploy.
 4. In Supabase, open **Authentication → URL Configuration** and set **Site URL** to your Netlify URL
-   (for example `https://your-site.netlify.app`) so confirmation emails link to the live app.
+   (for this project: `https://aiusagetracker1.netlify.app`) so confirmation emails link to the live app.
 
 Netlify redeploys automatically whenever `main` changes.
 
