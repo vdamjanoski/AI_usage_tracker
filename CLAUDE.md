@@ -59,4 +59,5 @@ The full feature list is in `README.md` under "Required features". Treat it as t
 - Never commit directly to `main`. One branch per feature: `feature/<short-name>`
   or `fix/<short-name>`.
 - Run `npm run build` and the `release-check` skill before opening a pull request.
+- To add a number to the manager dashboard, use the `new-dashboard-card` skill.
 - Netlify deploys `main` automatically.

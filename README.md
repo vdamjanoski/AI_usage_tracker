@@ -64,6 +64,7 @@ These features make up the basic version. **All of them must work on the live li
 - Number of use cases per status.
 - Hours saved per week by department.
 - The most used AI tools.
+- Average hours saved per week per use case, counting only **In use** *(extra)*.
 
 Charts are optional. Numbers in cards or a simple table are enough.
 
@@ -103,7 +104,9 @@ change a status or make themselves a manager.
 
 ```
 ├── CLAUDE.md                     # Instructions for Claude Code
-├── .claude/skills/release-check/ # Custom skill: checks features and security before a PR
+├── .claude/skills/
+│   ├── new-dashboard-card/       # Custom skill: add a dashboard number the project way
+│   └── release-check/            # Custom skill: checks features and security before a PR
 ├── netlify.toml                  # Netlify build settings and SPA redirect
 ├── .env.example                  # Environment variables template
 ├── supabase/

@@ -47,7 +47,17 @@ export default function Dashboard() {
     }
     const byTool = [...toolMap.values()].sort((a, b) => b.count - a.count || b.hours - a.hours)
 
-    return { totalHours: hours(inUse), inUseCount: inUse.length, total: useCases.length, byStatus, byDepartment, byTool }
+    const averageHours = inUse.length > 0 ? hours(inUse) / inUse.length : null
+
+    return {
+      totalHours: hours(inUse),
+      inUseCount: inUse.length,
+      averageHours,
+      total: useCases.length,
+      byStatus,
+      byDepartment,
+      byTool,
+    }
   }, [useCases])
 
   if (loading) return <p className="muted">Loading…</p>
@@ -62,6 +72,11 @@ export default function Dashboard() {
           <span className="stat-label">Hours saved per week</span>
           <span className="stat-value">{formatHours(stats.totalHours)}</span>
           <span className="hint">From {stats.inUseCount} use cases with status "In use"</span>
+        </div>
+        <div className="card stat">
+          <span className="stat-label">Average hours per use case</span>
+          <span className="stat-value">{stats.averageHours === null ? '-' : formatHours(stats.averageHours)}</span>
+          <span className="hint">Per week, only use cases "In use"</span>
         </div>
         <div className="card stat">
           <span className="stat-label">Total use cases</span>
