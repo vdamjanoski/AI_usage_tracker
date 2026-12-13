@@ -69,6 +69,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
+as $$
 declare
   picked_department uuid;
 begin
