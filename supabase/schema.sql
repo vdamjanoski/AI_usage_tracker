@@ -82,6 +82,15 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
 
+-- Accounts created before this trigger existed have no profile yet. Add one.
+insert into public.profiles (id, full_name, role)
+select
+  id,
+  coalesce(nullif(trim(raw_user_meta_data ->> 'full_name'), ''), split_part(email, '@', 1)),
+  'employee'
+from auth.users
+on conflict (id) do nothing;
+
 -- ---------------------------------------------------------------------
 -- Guard rules on use cases that RLS alone cannot express:
 --  * new use cases always start as 'Idea' with no comment, owned by the caller
@@ -137,6 +146,19 @@ drop trigger if exists use_cases_guard on public.use_cases;
 create trigger use_cases_guard
   before insert or update on public.use_cases
   for each row execute function public.guard_use_case();
+
+-- ---------------------------------------------------------------------
+-- Table permissions for logged-in users.
+-- Newer Supabase projects do not grant these automatically. RLS below
+-- still decides WHICH rows each user can see or change. Logged-out
+-- visitors (anon) get no access at all. profiles is read-only on purpose.
+-- ---------------------------------------------------------------------
+
+grant usage on schema public to authenticated;
+grant select on public.departments to authenticated;
+grant select on public.profiles to authenticated;
+grant select, insert, update, delete on public.use_cases to authenticated;
+grant execute on function public.is_manager() to authenticated;
 
 -- ---------------------------------------------------------------------
 -- Row Level Security
