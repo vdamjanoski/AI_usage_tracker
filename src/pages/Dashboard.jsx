@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabaseClient'
 import StatusBadge from '../components/StatusBadge'
-import { STATUSES, formatHours } from '../constants'
+import { CATEGORIES, STATUSES, formatHours } from '../constants'
 
 export default function Dashboard() {
   const [useCases, setUseCases] = useState([])
@@ -11,7 +11,7 @@ export default function Dashboard() {
   useEffect(() => {
     supabase
       .from('use_cases')
-      .select('id, ai_tool, hours_saved_per_week, status, department:departments(name)')
+      .select('id, ai_tool, hours_saved_per_week, status, category, department:departments(name)')
       .then(({ data, error }) => {
         if (error) setError(error.message)
         else setUseCases(data)
@@ -27,6 +27,12 @@ export default function Dashboard() {
       status,
       count: useCases.filter((uc) => uc.status === status).length,
     }))
+
+    const byCategory = CATEGORIES.map((category) => ({
+      category,
+      count: useCases.filter((uc) => uc.category === category).length,
+    }))
+    const uncategorized = useCases.filter((uc) => !uc.category).length
 
     const deptMap = new Map()
     for (const uc of inUse) {
@@ -55,6 +61,8 @@ export default function Dashboard() {
       averageHours,
       total: useCases.length,
       byStatus,
+      byCategory,
+      uncategorized,
       byDepartment,
       byTool,
     }
@@ -99,6 +107,20 @@ export default function Dashboard() {
           </div>
         ))}
       </div>
+
+      <h2>Use cases per category</h2>
+      <div className="cards cards-4">
+        {stats.byCategory.map(({ category, count }) => (
+          <div className="card stat" key={category}>
+            <span className="stat-label">{category}</span>
+            <span className="stat-value">{count}</span>
+          </div>
+        ))}
+      </div>
+      <p className="hint">
+        Set automatically by AI when a use case is created. All statuses.
+        {stats.uncategorized > 0 && ` ${stats.uncategorized} not categorized yet.`}
+      </p>
 
       <div className="grid-2">
         <div>

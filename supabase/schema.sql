@@ -37,6 +37,12 @@ create table if not exists public.use_cases (
 create index if not exists use_cases_user_id_idx on public.use_cases (user_id);
 create index if not exists use_cases_created_at_idx on public.use_cases (created_at desc);
 
+-- Stretch goal: category set automatically by the categorize-use-case
+-- Edge Function (supabase/functions/). Null until the function has run.
+alter table public.use_cases add column if not exists category text
+  check (category is null or category in
+    ('Writing', 'Analysis', 'Customer support', 'Coding', 'Research', 'Automation', 'Other'));
+
 -- ---------------------------------------------------------------------
 -- Helper: is the current user a manager?
 -- security definer so it can read profiles without hitting RLS recursion.
@@ -115,6 +121,7 @@ begin
     new.user_id         := auth.uid();
     new.status          := 'Idea';
     new.manager_comment := null;
+    new.category        := null;
     new.created_at      := now();
     new.updated_at      := now();
     return new;
@@ -128,6 +135,11 @@ begin
      and (new.status is distinct from old.status
           or new.manager_comment is distinct from old.manager_comment) then
     raise exception 'Only a manager can change the status or the manager comment';
+  end if;
+
+  -- Only the Edge Function (server side, no logged-in user) sets the category.
+  if new.category is distinct from old.category then
+    raise exception 'The category is set automatically and cannot be changed by hand';
   end if;
 
   if old.user_id <> auth.uid()
