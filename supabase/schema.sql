@@ -1,0 +1,195 @@
+-- =====================================================================
+-- AI Usage Tracker: database schema
+-- Run this once in Supabase: Dashboard -> SQL Editor -> New query -> Run
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- Tables
+-- ---------------------------------------------------------------------
+
+create table if not exists public.departments (
+  id   bigint generated always as identity primary key,
+  name text not null unique
+);
+
+create table if not exists public.profiles (
+  id         uuid primary key references auth.users (id) on delete cascade,
+  full_name  text not null default '',
+  -- 'manager' is only ever set by hand in the Supabase dashboard.
+  role       text not null default 'employee' check (role in ('employee', 'manager')),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.use_cases (
+  id                   bigint generated always as identity primary key,
+  user_id              uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  title                text not null check (length(trim(title)) > 0),
+  problem              text not null check (length(trim(problem)) > 0),
+  ai_tool              text not null check (ai_tool in ('ChatGPT', 'Claude', 'Copilot', 'Gemini', 'Other')),
+  department_id        bigint not null references public.departments (id),
+  hours_saved_per_week numeric(6, 1) not null default 0 check (hours_saved_per_week >= 0),
+  status               text not null default 'Idea' check (status in ('Idea', 'Testing', 'In use', 'Rejected')),
+  manager_comment      text check (manager_comment is null or length(manager_comment) <= 500),
+  created_at           timestamptz not null default now(),
+  updated_at           timestamptz not null default now()
+);
+
+create index if not exists use_cases_user_id_idx on public.use_cases (user_id);
+create index if not exists use_cases_created_at_idx on public.use_cases (created_at desc);
+
+-- ---------------------------------------------------------------------
+-- Helper: is the current user a manager?
+-- security definer so it can read profiles without hitting RLS recursion.
+-- ---------------------------------------------------------------------
+
+create or replace function public.is_manager()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid() and role = 'manager'
+  );
+$$;
+
+-- ---------------------------------------------------------------------
+-- Every new sign-up gets a profile with role 'employee'.
+-- The role is hard-coded: anything the user sends at sign-up is ignored.
+-- ---------------------------------------------------------------------
+
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.profiles (id, full_name, role)
+  values (
+    new.id,
+    coalesce(nullif(trim(new.raw_user_meta_data ->> 'full_name'), ''), split_part(new.email, '@', 1)),
+    'employee'
+  );
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- ---------------------------------------------------------------------
+-- Guard rules on use cases that RLS alone cannot express:
+--  * new use cases always start as 'Idea' with no comment, owned by the caller
+--  * only a manager can change status / manager_comment
+--  * a manager can change only status / comment on other people's use cases
+-- Rows written from the SQL editor (no logged-in user) are not restricted,
+-- so seed.sql can insert sample data with any status.
+-- ---------------------------------------------------------------------
+
+create or replace function public.guard_use_case()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then
+    new.updated_at := now();
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    new.user_id         := auth.uid();
+    new.status          := 'Idea';
+    new.manager_comment := null;
+    new.created_at      := now();
+    new.updated_at      := now();
+    return new;
+  end if;
+
+  -- UPDATE
+  new.user_id    := old.user_id;
+  new.created_at := old.created_at;
+
+  if not public.is_manager()
+     and (new.status is distinct from old.status
+          or new.manager_comment is distinct from old.manager_comment) then
+    raise exception 'Only a manager can change the status or the manager comment';
+  end if;
+
+  if old.user_id <> auth.uid()
+     and (new.title, new.problem, new.ai_tool, new.department_id, new.hours_saved_per_week)
+         is distinct from
+         (old.title, old.problem, old.ai_tool, old.department_id, old.hours_saved_per_week) then
+    raise exception 'Managers can only change the status and comment of other people''s use cases';
+  end if;
+
+  new.updated_at := now();
+  return new;
+end;
+$$;
+
+drop trigger if exists use_cases_guard on public.use_cases;
+create trigger use_cases_guard
+  before insert or update on public.use_cases
+  for each row execute function public.guard_use_case();
+
+-- ---------------------------------------------------------------------
+-- Row Level Security
+-- ---------------------------------------------------------------------
+
+alter table public.departments enable row level security;
+alter table public.profiles    enable row level security;
+alter table public.use_cases   enable row level security;
+
+-- Departments: any logged-in user can read them (for the dropdown).
+drop policy if exists "departments: read" on public.departments;
+create policy "departments: read" on public.departments
+  for select to authenticated using (true);
+
+-- Profiles: you see your own; managers see everyone (author names).
+-- There are NO insert/update/delete policies, so nobody can change a role
+-- from the app. Roles are changed only in the Supabase dashboard.
+drop policy if exists "profiles: read own or manager" on public.profiles;
+create policy "profiles: read own or manager" on public.profiles
+  for select to authenticated
+  using (id = (select auth.uid()) or (select public.is_manager()));
+
+-- Use cases
+drop policy if exists "use_cases: read own or manager" on public.use_cases;
+create policy "use_cases: read own or manager" on public.use_cases
+  for select to authenticated
+  using (user_id = (select auth.uid()) or (select public.is_manager()));
+
+drop policy if exists "use_cases: insert own" on public.use_cases;
+create policy "use_cases: insert own" on public.use_cases
+  for insert to authenticated
+  with check (user_id = (select auth.uid()));
+
+drop policy if exists "use_cases: update own or manager" on public.use_cases;
+create policy "use_cases: update own or manager" on public.use_cases
+  for update to authenticated
+  using (user_id = (select auth.uid()) or (select public.is_manager()))
+  with check (user_id = (select auth.uid()) or (select public.is_manager()));
+
+drop policy if exists "use_cases: delete own" on public.use_cases;
+create policy "use_cases: delete own" on public.use_cases
+  for delete to authenticated
+  using (user_id = (select auth.uid()));
+
+-- ---------------------------------------------------------------------
+-- Departments (the dropdown is loaded from this table)
+-- ---------------------------------------------------------------------
+
+insert into public.departments (name) values
+  ('Engineering'),
+  ('Marketing'),
+  ('Sales'),
+  ('Customer Support'),
+  ('Finance'),
+  ('HR')
+on conflict (name) do nothing;
