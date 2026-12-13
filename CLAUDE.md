@@ -29,6 +29,7 @@ The full feature list is in `README.md` under "Required features". Treat it as t
 - `src/constants.js`: AI tools, statuses, GitHub URL
 - `supabase/schema.sql`: tables, triggers and RLS policies (safe to re-run)
 - `supabase/seed.sql`: 12 sample use cases
+- `supabase/functions/categorize-use-case/`: Edge Function that sets a use case's category with Claude
 
 ## Rules that must never break
 
@@ -44,8 +45,13 @@ The full feature list is in `README.md` under "Required features". Treat it as t
 5. Dashboard totals count only use cases with status `In use`.
 6. The AI tool list (`ChatGPT, Claude, Copilot, Gemini, Other`) and the status list
    (`Idea, Testing, In use, Rejected`) exist in both `src/constants.js` and the
-   CHECK constraints in `schema.sql`. Change both together.
+   CHECK constraints in `schema.sql`. Change both together. The category list
+   (`Writing, Analysis, Customer support, Coding, Research, Automation, Other`) also
+   lives in the Edge Function: change all three together.
 7. Never commit `.env` or any Supabase service-role key. Only the anon key goes in the frontend.
+8. The LLM API key (`ANTHROPIC_API_KEY`) lives only in Supabase secrets
+   (`supabase secrets set`). Never put it in the frontend, `.env` files or the repository.
+9. Only the Edge Function sets `category`; the `guard_use_case` trigger blocks logged-in users from changing it.
 
 ## Conventions
 

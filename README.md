@@ -64,6 +64,7 @@ These features make up the basic version. **All of them must work on the live li
 - Number of use cases per status.
 - Hours saved per week by department.
 - The most used AI tools.
+- Number of use cases per category *(stretch goal)*.
 - Average hours saved per week per use case, counting only **In use** *(extra)*.
 
 Charts are optional. Numbers in cards or a simple table are enough.
@@ -83,6 +84,35 @@ Charts are optional. Numbers in cards or a simple table are enough.
 | **Rejected** | Not adopted.                                    |
 
 Only a manager can change a status.
+
+## Stretch goal: automatic categories
+
+When an employee creates a use case, the app calls the Supabase Edge Function
+[`categorize-use-case`](supabase/functions/categorize-use-case/index.ts). It sends the title and
+problem to Claude, gets back exactly one category (**Writing, Analysis, Customer support, Coding,
+Research, Automation, Other**) and saves it in the `category` column. The dashboard shows the number
+of use cases per category.
+
+- The Claude API key is a **Supabase secret**. It is never in the frontend or the repository.
+- Only the function can set a category: the database blocks users from changing it.
+- If the function fails, the use case is still saved, just without a category.
+
+### Set it up
+
+1. Run [`supabase/schema.sql`](supabase/schema.sql) again in the SQL Editor (it is safe to re-run). It adds the `category` column.
+2. Log in to the Supabase CLI (opens your browser):
+   ```bash
+   npx supabase login
+   ```
+3. Store your Claude API key as a secret (get one at [platform.claude.com](https://platform.claude.com)). Run this yourself, in your own terminal:
+   ```bash
+   npx supabase secrets set ANTHROPIC_API_KEY=your-key --project-ref your-project-ref
+   ```
+4. Deploy the function:
+   ```bash
+   npx supabase functions deploy categorize-use-case --project-ref your-project-ref --no-verify-jwt
+   ```
+   `--no-verify-jwt` is intended: the function checks the user's login itself.
 
 ## Tech stack
 
@@ -111,7 +141,8 @@ change a status or make themselves a manager.
 ├── .env.example                  # Environment variables template
 ├── supabase/
 │   ├── schema.sql                # Tables, triggers, RLS policies, departments
-│   └── seed.sql                  # 12 sample use cases across 5 departments
+│   ├── seed.sql                  # 12 sample use cases across 5 departments
+│   └── functions/categorize-use-case/  # Edge Function: picks a category with Claude
 └── src/
     ├── main.jsx, App.jsx         # Entry point and routes
     ├── AuthContext.jsx           # Logged-in user and their role

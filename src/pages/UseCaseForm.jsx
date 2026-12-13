@@ -21,6 +21,7 @@ export default function UseCaseForm() {
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
   const [busy, setBusy] = useState(false)
+  const [categorizing, setCategorizing] = useState(false)
 
   useEffect(() => {
     async function load() {
@@ -92,11 +93,29 @@ export default function UseCaseForm() {
 
     setBusy(true)
     setError('')
-    const { error } = isEdit
-      ? await supabase.from('use_cases').update(payload).eq('id', id)
-      : await supabase.from('use_cases').insert(payload)
+
+    if (isEdit) {
+      const { error } = await supabase.from('use_cases').update(payload).eq('id', id)
+      setBusy(false)
+      if (error) return setError(error.message)
+      return navigate('/my-use-cases')
+    }
+
+    const { data: created, error } = await supabase.from('use_cases').insert(payload).select('id').single()
+    if (error) {
+      setBusy(false)
+      return setError(error.message)
+    }
+
+    // Ask the Edge Function to pick a category and save it. The use case is
+    // already saved, so a failure here only means it stays uncategorized.
+    setCategorizing(true)
+    const { error: fnError } = await supabase.functions.invoke('categorize-use-case', {
+      body: { use_case_id: created.id, title: payload.title, problem: payload.problem },
+    })
+    if (fnError) console.warn('Categorization failed:', fnError.message)
     setBusy(false)
-    if (error) return setError(error.message)
+    setCategorizing(false)
     navigate('/my-use-cases')
   }
 
@@ -177,7 +196,7 @@ export default function UseCaseForm() {
         <div className="form-actions">
           <Link to="/my-use-cases" className="btn btn-ghost">Cancel</Link>
           <button className="btn btn-primary" disabled={busy}>
-            {busy ? 'Saving…' : isEdit ? 'Save changes' : 'Create use case'}
+            {categorizing ? 'Categorizing…' : busy ? 'Saving…' : isEdit ? 'Save changes' : 'Create use case'}
           </button>
         </div>
       </form>
